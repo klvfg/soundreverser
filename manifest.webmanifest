@@ -1,0 +1,13 @@
+{
+  "name": "ECHOFLIP Voice Reverser",
+  "short_name": "ECHOFLIP",
+  "description": "Record, reverse and export short voice clips locally.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090b",
+  "theme_color": "#09090b",
+  "categories": ["music", "utilities"],
+  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
