@@ -88,9 +88,17 @@
       footer { padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; }
     }
     @media (max-height: 680px) {
-      #canvasWrapper { height: 5.25rem !important; }
-      main > section { border-radius: 1.25rem !important; }
-      main > section:nth-of-type(2) { transform: scale(0.92); transform-origin: top center; margin-bottom: -0.5rem; }
+      body { height: 100dvh; overflow: hidden; }
+      header { flex-shrink: 0; }
+      main { flex: 1 1 auto !important; overflow-y: auto !important; scrollbar-width: thin; }
+      main > section { border-radius: 1.25rem !important; padding: 0.625rem !important; }
+      #canvasWrapper { height: 4.25rem !important; }
+      #canvasWrapper + div { margin-top: 0.35rem !important; }
+      main > section:nth-of-type(2) { transform: scale(0.78); transform-origin: top center; margin-top: -0.85rem; margin-bottom: -1.35rem; }
+      main > section:nth-of-type(3) { gap: 0.5rem !important; }
+      main > section:nth-of-type(3) button { min-height: 46px !important; padding-top: 0.45rem !important; padding-bottom: 0.45rem !important; }
+      main > section:nth-of-type(4) button { min-height: 42px !important; padding-top: 0.4rem !important; padding-bottom: 0.4rem !important; }
+      footer { display: none; }
     }
   </style>
 </head>
@@ -1090,4 +1098,5 @@
   </script>
 </body>
 </html>
+
 
