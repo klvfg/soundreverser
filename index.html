@@ -77,6 +77,21 @@
     .btn-tactile:active:not(:disabled) {
       transform: scale(0.96);
     }
+
+    /* Keep the full studio reachable on short mobile screens. */
+    main { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+    @media (max-height: 760px) {
+      header { padding-top: 0.75rem !important; padding-bottom: 0.25rem !important; }
+      main { justify-content: flex-start !important; gap: 0.75rem !important; padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; }
+      main > section { padding: 0.75rem !important; }
+      #canvasWrapper { height: 6.5rem !important; }
+      footer { padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; }
+    }
+    @media (max-height: 680px) {
+      #canvasWrapper { height: 5.25rem !important; }
+      main > section { border-radius: 1.25rem !important; }
+      main > section:nth-of-type(2) { transform: scale(0.92); transform-origin: top center; margin-bottom: -0.5rem; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col justify-between bg-studio-bg text-zinc-100 antialiased selection:bg-cyan-500/30">
@@ -106,7 +121,7 @@
   </header>
 
   <!-- Main Studio Container -->
-  <main class="w-full max-w-md mx-auto px-4 py-2 flex-1 flex flex-col justify-center gap-4">
+  <main class="w-full max-w-md mx-auto px-4 py-2 flex-1 min-h-0 flex flex-col justify-start gap-3 overflow-y-auto">
 
     <!-- Error / Notification Banner (Replaces alert()) -->
     <div id="messageBanner" class="hidden rounded-2xl p-3.5 bg-red-950/60 border border-red-500/40 text-red-200 text-sm flex items-start gap-3 shadow-lg">
@@ -1075,3 +1090,4 @@
   </script>
 </body>
 </html>
+
