@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ECHOFLIP // Voice Recorder & Reverser</title>
+  <meta name="theme-color" content="#09090b" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#09090b',
+              card: '#121216',
+              border: '#27272a',
+              neonCyan: '#06b6d4',
+              neonPink: '#ec4899',
+              neonRed: '#ef4444',
+              neonEmerald: '#10b981'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Prevent pull-to-refresh and accidental text selection on mobile touch */
+    html, body {
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      background-color: #09090b;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+
+    /* Smooth SVG progress ring animation */
+    .progress-ring__circle {
+      transition: stroke-dashoffset 0.05s linear, stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* Subtle pulse glow for active recording */
+    @keyframes recordPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+      }
+      50% {
+        box-shadow: 0 0 0 18px rgba(239, 68, 68, 0);
+      }
+    }
+
+    .recording-pulse {
+      animation: recordPulse 1.4s infinite ease-in-out;
+    }
+
+    /* Active button press tactile scale */
+    .btn-tactile {
+      transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+    }
+    .btn-tactile:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-studio-bg text-zinc-100 antialiased selection:bg-cyan-500/30">
+
+  <!-- Header -->
+  <header class="w-full max-w-md mx-auto px-5 pt-5 pb-2 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-pink-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+        <!-- Audio Wave + Flip Icon -->
+        <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight bg-gradient-to-r from-white to-zinc-400 bg-clip-text text-transparent">
+          ECHOFLIP
+        </h1>
+        <p class="text-[11px] font-medium text-zinc-400 tracking-wider uppercase">10s Voice Reverser</p>
+      </div>
+    </div>
+
+    <!-- Status Pill -->
+    <div id="statusBadge" class="px-3 py-1 rounded-full text-xs font-semibold bg-zinc-900 border border-zinc-800 text-zinc-400 flex items-center gap-1.5">
+      <span id="statusDot" class="w-2 h-2 rounded-full bg-zinc-500"></span>
+      <span id="statusText">Ready</span>
+    </div>
+  </header>
+
+  <!-- Main Studio Container -->
+  <main class="w-full max-w-md mx-auto px-4 py-2 flex-1 flex flex-col justify-center gap-4">
+
+    <!-- Error / Notification Banner (Replaces alert()) -->
+    <div id="messageBanner" class="hidden rounded-2xl p-3.5 bg-red-950/60 border border-red-500/40 text-red-200 text-sm flex items-start gap-3 shadow-lg">
+      <svg class="w-5 h-5 text-red-400 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+      </svg>
+      <div class="flex-1">
+        <p id="messageTitle" class="font-semibold text-red-300">Notice</p>
+        <p id="messageBody" class="text-xs text-red-200/90 mt-0.5 leading-relaxed"></p>
+      </div>
+      <button id="dismissBannerBtn" class="text-red-300 hover:text-white p-1 rounded-lg" aria-label="Dismiss message">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Visualizer & Timer Card -->
+    <section class="rounded-3xl bg-studio-card border border-studio-border p-4 shadow-2xl relative overflow-hidden">
+      <!-- Top Info Bar -->
+      <div class="flex items-center justify-between mb-2">
+        <span id="modeLabel" class="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+          Standby
+        </span>
+        <div class="font-mono text-sm font-bold tracking-tight">
+          <span id="timerCurrent" class="text-white text-base">00.0s</span>
+          <span class="text-zinc-500"> / </span>
+          <span id="timerMax" class="text-zinc-400">10.0s</span>
+        </div>
+      </div>
+
+      <!-- Waveform Canvas Container -->
+      <div id="canvasWrapper" class="w-full h-32 sm:h-36 rounded-2xl bg-zinc-950/90 border border-zinc-800/80 relative overflow-hidden flex items-center justify-center">
+        <canvas id="visualizerCanvas" class="w-full h-full block"></canvas>
+        <!-- Empty State Overlay -->
+        <div id="canvasPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
+          <p class="text-xs font-medium text-zinc-500">Tap the microphone below to record up to 10 seconds</p>
+        </div>
+      </div>
+
+      <!-- Linear Playback / Recording Progress Bar -->
+      <div class="w-full h-1.5 bg-zinc-800/90 rounded-full mt-3 overflow-hidden">
+        <div id="linearProgressBar" class="h-full w-0 bg-gradient-to-r from-cyan-400 to-pink-500 rounded-full transition-all duration-75"></div>
+      </div>
+    </section>
+
+    <!-- Primary Record / Stop Trigger with Circular Progress Ring -->
+    <section class="flex flex-col items-center justify-center py-1">
+      <div class="relative w-32 h-32 flex items-center justify-center">
+        <!-- SVG Ring -->
+        <svg class="w-32 h-32 absolute inset-0 pointer-events-none" viewBox="0 0 120 120">
+          <circle
+            cx="60"
+            cy="60"
+            r="52"
+            fill="none"
+            stroke="#27272a"
+            stroke-width="6"
+          />
+          <circle
+            id="progressRingCircle"
+            class="progress-ring__circle"
+            cx="60"
+            cy="60"
+            r="52"
+            fill="none"
+            stroke="#ef4444"
+            stroke-width="6"
+            stroke-linecap="round"
+            stroke-dasharray="326.7256"
+            stroke-dashoffset="326.7256"
+          />
+        </svg>
+
+        <!-- Main Record / Stop Button -->
+        <button
+          id="recordBtn"
+          type="button"
+          aria-label="Record Voice"
+          class="btn-tactile w-24 h-24 rounded-full bg-gradient-to-b from-red-500 to-red-600 hover:from-red-400 hover:to-red-500 text-white shadow-xl shadow-red-600/25 flex flex-col items-center justify-center gap-1 focus:outline-none focus:ring-4 focus:ring-red-500/40"
+        >
+          <!-- Mic Icon (shown when idle) -->
+          <svg id="micIcon" class="w-9 h-9" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8" />
+          </svg>
+          <!-- Stop Square Icon (shown when recording) -->
+          <div id="stopSquareIcon" class="hidden w-7 h-7 rounded-md bg-white shadow-sm"></div>
+          <span id="recordBtnLabel" class="text-[11px] font-bold uppercase tracking-wider">Record</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Playback Deck (Forward & Backward) -->
+    <section class="rounded-3xl bg-studio-card border border-studio-border p-4 shadow-xl space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Playback Deck</h2>
+        <span id="clipDurationBadge" class="text-xs font-mono text-zinc-500">No clip recorded</span>
+      </div>
+
+      <!-- Forward & Backward Buttons Grid -->
+      <div class="grid grid-cols-2 gap-3">
+        <!-- Play Forward Button -->
+        <button
+          id="playForwardBtn"
+          type="button"
+          disabled
+          class="btn-tactile min-h-[64px] rounded-2xl px-4 py-3 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 disabled:opacity-35 disabled:pointer-events-none flex flex-col items-center justify-center gap-1 shadow-lg shadow-cyan-950/30"
+        >
+          <div class="flex items-center gap-1.5 font-bold text-sm sm:text-base">
+            <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span>Forward</span>
+          </div>
+          <span class="text-[11px] text-cyan-400/80 font-medium">Normal Voice</span>
+        </button>
+
+        <!-- Play Backward (Reversed) Button -->
+        <button
+          id="playBackwardBtn"
+          type="button"
+          disabled
+          class="btn-tactile min-h-[64px] rounded-2xl px-4 py-3 bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/40 text-pink-300 disabled:opacity-35 disabled:pointer-events-none flex flex-col items-center justify-center gap-1 shadow-lg shadow-pink-950/30"
+        >
+          <div class="flex items-center gap-1.5 font-bold text-sm sm:text-base">
+            <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24">
+              <path d="M16 5v14l-11-7z" />
+            </svg>
+            <span>Backward</span>
+          </div>
+          <span class="text-[11px] text-pink-400/80 font-medium">Reversed Voice</span>
+        </button>
+      </div>
+
+      <!-- Stop Playback & Reset Row -->
+      <div class="grid grid-cols-2 gap-3 pt-1">
+        <button
+          id="stopPlaybackBtn"
+          type="button"
+          disabled
+          class="btn-tactile min-h-[48px] rounded-xl px-3 py-2.5 bg-zinc-800/90 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center gap-2 text-sm font-semibold"
+        >
+          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+            <rect x="6" y="6" width="12" height="12" rx="2" />
+          </svg>
+          <span>Stop Audio</span>
+        </button>
+
+        <button
+          id="resetBtn"
+          type="button"
+          disabled
+          class="btn-tactile min-h-[48px] rounded-xl px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center gap-2 text-sm font-semibold"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+          <span>Clear Clip</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Export / Share WAV Section -->
+    <section class="rounded-3xl bg-studio-card border border-studio-border p-4 shadow-xl">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-xs font-bold uppercase tracking-wider text-zinc-400">Export / Share WAV</h2>
+        <span class="text-[11px] text-zinc-500">16-bit PCM Audio</span>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <button
+          id="exportForwardBtn"
+          type="button"
+          disabled
+          class="btn-tactile min-h-[48px] rounded-xl px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-200 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold"
+        >
+          <svg class="w-4 h-4 text-cyan-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Save Forward</span>
+        </button>
+
+        <button
+          id="exportReversedBtn"
+          type="button"
+          disabled
+          class="btn-tactile min-h-[48px] rounded-xl px-3 py-2.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-zinc-200 disabled:opacity-35 disabled:pointer-events-none flex items-center justify-center gap-2 text-xs sm:text-sm font-semibold"
+        >
+          <svg class="w-4 h-4 text-pink-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>Save Reversed</span>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Subtle Footer -->
+  <footer class="w-full max-w-md mx-auto px-5 py-3 text-center">
+    <p class="text-[11px] text-zinc-500">
+      Processed locally on your device • Works on iOS Safari &amp; Android Chrome
+    </p>
+  </footer>
+
+  <script>
+    /**
+     * ECHOFLIP - Mobile Voice Recorder & Reverser
+     * Uses Web Audio API (AudioContext, AnalyserNode, AudioBuffer) and MediaRecorder API.
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. CONSTANTS & APPLICATION STATE
+      // ==========================================
+      const MAX_RECORD_SECONDS = 10.0;
+      const RING_RADIUS = 52;
+      const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // ~326.7256
+
+      const state = {
+        audioCtx: null,
+        mediaStream: null,
+        mediaRecorder: null,
+        analyser: null,
+        sourceNode: null,
+        activeBufferSource: null,
+
+        recordedChunks: [],
+        forwardBuffer: null,
+        reversedBuffer: null,
+        clipDuration: 0,
+
+        isRecording: false,
+        isPlaying: false,
+        playbackDirection: null, // 'forward' | 'backward' | null
+
+        recordStartTime: 0,
+        recordTimerInterval: null,
+        autoStopTimeout: null,
+
+        playStartTime: 0,
+        animationFrameId: null,
+        waveformPeaks: [] // Stores normalized amplitude peaks for static waveform preview
+      };
+
+      // ==========================================
+      // 2. DOM ELEMENT REFERENCES
+      // ==========================================
+      const el = {
+        statusBadge: document.getElementById('statusBadge'),
+        statusDot: document.getElementById('statusDot'),
+        statusText: document.getElementById('statusText'),
+
+        messageBanner: document.getElementById('messageBanner'),
+        messageTitle: document.getElementById('messageTitle'),
+        messageBody: document.getElementById('messageBody'),
+        dismissBannerBtn: document.getElementById('dismissBannerBtn'),
+
+        modeLabel: document.getElementById('modeLabel'),
+        timerCurrent: document.getElementById('timerCurrent'),
+        timerMax: document.getElementById('timerMax'),
+
+        canvasWrapper: document.getElementById('canvasWrapper'),
+        canvas: document.getElementById('visualizerCanvas'),
+        canvasPlaceholder: document.getElementById('canvasPlaceholder'),
+        linearProgressBar: document.getElementById('linearProgressBar'),
+
+        progressRingCircle: document.getElementById('progressRingCircle'),
+        recordBtn: document.getElementById('recordBtn'),
+        micIcon: document.getElementById('micIcon'),
+        stopSquareIcon: document.getElementById('stopSquareIcon'),
+        recordBtnLabel: document.getElementById('recordBtnLabel'),
+
+        clipDurationBadge: document.getElementById('clipDurationBadge'),
+        playForwardBtn: document.getElementById('playForwardBtn'),
+        playBackwardBtn: document.getElementById('playBackwardBtn'),
+        stopPlaybackBtn: document.getElementById('stopPlaybackBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+
+        exportForwardBtn: document.getElementById('exportForwardBtn'),
+        exportReversedBtn: document.getElementById('exportReversedBtn')
+      };
+
+      const canvasCtx = el.canvas.getContext('2d');
+
+      // ==========================================
+      // 3. UI & NOTIFICATION HELPERS
+      // ==========================================
+      function showMessage(title, body, isError = true) {
+        el.messageTitle.textContent = title;
+        el.messageBody.textContent = body;
+        el.messageBanner.classList.remove('hidden');
+
+        if (isError) {
+          el.messageBanner.className = 'rounded-2xl p-3.5 bg-red-950/70 border border-red-500/40 text-red-200 text-sm flex items-start gap-3 shadow-lg';
+          el.messageTitle.className = 'font-semibold text-red-300';
+        } else {
+          el.messageBanner.className = 'rounded-2xl p-3.5 bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-sm flex items-start gap-3 shadow-lg';
+          el.messageTitle.className = 'font-semibold text-emerald-300';
+        }
+      }
+
+      function hideMessage() {
+        el.messageBanner.classList.add('hidden');
+      }
+
+      function setStatus(text, colorType) {
+        el.statusText.textContent = text;
+        const dotMap = {
+          idle: 'bg-zinc-500',
+          recording: 'bg-red-500 animate-ping',
+          forward: 'bg-cyan-400',
+          backward: 'bg-pink-500',
+          ready: 'bg-emerald-400'
+        };
+        el.statusDot.className = `w-2 h-2 rounded-full ${dotMap[colorType] || dotMap.idle}`;
+      }
+
+      function updateProgressIndicators(progressRatio, colorHex = '#06b6d4') {
+        const clamped = Math.max(0, Math.min(1, progressRatio));
+        // Circular ring
+        const offset = RING_CIRCUMFERENCE * (1 - clamped);
+        el.progressRingCircle.style.strokeDashoffset = offset;
+        el.progressRingCircle.style.stroke = colorHex;
+
+        // Linear bar
+        el.linearProgressBar.style.width = `${(clamped * 100).toFixed(1)}%`;
+      }
+
+      function updateControlsState() {
+        const hasAudio = Boolean(state.forwardBuffer && state.reversedBuffer);
+
+        el.playForwardBtn.disabled = !hasAudio || state.isRecording;
+        el.playBackwardBtn.disabled = !hasAudio || state.isRecording;
+        el.stopPlaybackBtn.disabled = !state.isPlaying;
+        el.resetBtn.disabled = !hasAudio || state.isRecording;
+
+        el.exportForwardBtn.disabled = !hasAudio || state.isRecording;
+        el.exportReversedBtn.disabled = !hasAudio || state.isRecording;
+
+        // Highlight active playback button
+        el.playForwardBtn.classList.toggle('ring-2', state.isPlaying && state.playbackDirection === 'forward');
+        el.playForwardBtn.classList.toggle('ring-cyan-400', state.isPlaying && state.playbackDirection === 'forward');
+
+        el.playBackwardBtn.classList.toggle('ring-2', state.isPlaying && state.playbackDirection === 'backward');
+        el.playBackwardBtn.classList.toggle('ring-pink-400', state.isPlaying && state.playbackDirection === 'backward');
+      }
+
+      // ==========================================
+      // 4. CANVAS SIZING & WAVEFORM RENDERING
+      // ==========================================
+      function resizeCanvas() {
+        const rect = el.canvasWrapper.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        el.canvas.width = Math.floor(rect.width * dpr);
+        el.canvas.height = Math.floor(rect.height * dpr);
+        canvasCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawStaticWaveform(0);
+      }
+
+      /**
+       * Extract downsampled amplitude peaks from an AudioBuffer so we can draw
+       * a clean studio waveform even when idle or scrubbing.
+       */
+      function computeWaveformPeaks(audioBuffer, barCount = 64) {
+        const channelData = audioBuffer.getChannelData(0);
+        const blockSize = Math.floor(channelData.length / barCount);
+        const peaks = [];
+
+        for (let i = 0; i < barCount; i++) {
+          const start = i * blockSize;
+          let max = 0;
+          for (let j = 0; j < blockSize; j++) {
+            const val = Math.abs(channelData[start + j] || 0);
+            if (val > max) max = val;
+          }
+          peaks.push(Math.max(0.06, Math.min(1, max)));
+        }
+        return peaks;
+      }
+
+      /**
+       * Draws static waveform bars (with optional playback progress highlight)
+       */
+      function drawStaticWaveform(progressRatio = 0, isReversed = false) {
+        const width = el.canvasWrapper.clientWidth;
+        const height = el.canvasWrapper.clientHeight;
+        canvasCtx.clearRect(0, 0, width, height);
+
+        if (!state.waveformPeaks.length) return;
+
+        const peaks = isReversed ? [...state.waveformPeaks].reverse() : state.waveformPeaks;
+        const barCount = peaks.length;
+        const totalGap = (barCount - 1) * 3;
+        const barWidth = Math.max(2, (width - 24 - totalGap) / barCount);
+        const startX = (width - (barCount * barWidth + totalGap)) / 2;
+        const centerY = height / 2;
+        const maxBarHeight = height * 0.78;
+
+        for (let i = 0; i < barCount; i++) {
+          const x = startX + i * (barWidth + 3);
+          const barHeight = peaks[i] * maxBarHeight;
+          const barProgress = i / barCount;
+
+          if (state.isPlaying && barProgress <= progressRatio) {
+            canvasCtx.fillStyle = isReversed ? '#ec4899' : '#06b6d4';
+          } else {
+            canvasCtx.fillStyle = '#3f3f46';
+          }
+
+          canvasCtx.beginPath();
+          canvasCtx.roundRect(x, centerY - barHeight / 2, barWidth, barHeight, 3);
+          canvasCtx.fill();
+        }
+      }
+
+      /**
+       * Real-time live frequency/time-domain visualizer loop during recording
+       */
+      function renderLiveVisualizer() {
+        if (!state.isRecording || !state.analyser) return;
+
+        const width = el.canvasWrapper.clientWidth;
+        const height = el.canvasWrapper.clientHeight;
+        canvasCtx.clearRect(0, 0, width, height);
+
+        const bufferLength = state.analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+        state.analyser.getByteTimeDomainData(dataArray);
+
+        // Draw neon waveform line
+        canvasCtx.lineWidth = 3;
+        canvasCtx.strokeStyle = '#ef4444';
+        canvasCtx.shadowBlur = 10;
+        canvasCtx.shadowColor = 'rgba(239, 68, 68, 0.6)';
+        canvasCtx.beginPath();
+
+        const sliceWidth = width / bufferLength;
+        let x = 0;
+
+        for (let i = 0; i < bufferLength; i++) {
+          const v = dataArray[i] / 128.0;
+          const y = (v * height) / 2;
+
+          if (i === 0) {
+            canvasCtx.moveTo(x, y);
+          } else {
+            canvasCtx.lineTo(x, y);
+          }
+          x += sliceWidth;
+        }
+
+        canvasCtx.lineTo(width, height / 2);
+        canvasCtx.stroke();
+        canvasCtx.shadowBlur = 0;
+
+        state.animationFrameId = requestAnimationFrame(renderLiveVisualizer);
+      }
+
+      // ==========================================
+      // 5. WEB AUDIO API UNLOCK & INITIALIZATION
+      // ==========================================
+      async function ensureAudioContext() {
+        if (!state.audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!AudioContextClass) {
+            throw new Error('Web Audio API is not supported in this browser.');
+          }
+          state.audioCtx = new AudioContextClass();
+        }
+
+        // Mobile Safari & Chrome suspend AudioContext until a user gesture resumes it
+        if (state.audioCtx.state === 'suspended') {
+          await state.audioCtx.resume();
+        }
+        return state.audioCtx;
+      }
+
+      // ==========================================
+      // 6. RECORDING LOGIC (MAX 10 SECONDS)
+      // ==========================================
+      function getSupportedMimeType() {
+        const types = [
+          'audio/webm;codecs=opus',
+          'audio/webm',
+          'audio/mp4',
+          'audio/aac',
+          'audio/ogg;codecs=opus'
+        ];
+        if (typeof MediaRecorder === 'undefined') return '';
+        for (const type of types) {
+          if (MediaRecorder.isTypeSupported(type)) {
+            return type;
+          }
+        }
+        return '';
+      }
+
+      async function startRecording() {
+        hideMessage();
+        stopPlayback();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showMessage(
+            'Microphone Unavailable',
+            'Your browser does not support audio recording or requires a secure HTTPS connection.'
+          );
+          return;
+        }
+
+        try {
+          const audioCtx = await ensureAudioContext();
+
+          // Request microphone permission
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true
+            }
+          });
+
+          state.mediaStream = stream;
+          state.recordedChunks = [];
+
+          // Setup Web Audio Analyser for real-time visualization
+          state.analyser = audioCtx.createAnalyser();
+          state.analyser.fftSize = 512;
+          state.sourceNode = audioCtx.createMediaStreamSource(stream);
+          state.sourceNode.connect(state.analyser);
+
+          // Setup MediaRecorder with cross-browser MIME type fallback (iOS Safari uses audio/mp4)
+          const mimeType = getSupportedMimeType();
+          const options = mimeType ? { mimeType } : undefined;
+          state.mediaRecorder = new MediaRecorder(stream, options);
+
+          state.mediaRecorder.ondataavailable = (event) => {
+            if (event.data && event.data.size > 0) {
+              state.recordedChunks.push(event.data);
+            }
+          };
+
+          state.mediaRecorder.onstop = handleRecordingComplete;
+
+          // Start recording
+          state.mediaRecorder.start(100);
+          state.isRecording = true;
+          state.recordStartTime = performance.now();
+
+          // Update UI to Recording State
+          el.canvasPlaceholder.classList.add('hidden');
+          el.micIcon.classList.add('hidden');
+          el.stopSquareIcon.classList.remove('hidden');
+          el.recordBtnLabel.textContent = 'Stop';
+          el.recordBtn.classList.add('recording-pulse');
+          el.modeLabel.textContent = 'Recording Live...';
+          el.modeLabel.className = 'text-xs font-bold uppercase tracking-wider text-red-400';
+          el.timerMax.textContent = '10.0s';
+          setStatus('Recording', 'recording');
+          updateControlsState();
+
+          // Start live waveform loop
+          renderLiveVisualizer();
+
+          // Live countdown / elapsed timer (updates every 50ms)
+          state.recordTimerInterval = setInterval(() => {
+            const elapsedSec = (performance.now() - state.recordStartTime) / 1000;
+            const clampedSec = Math.min(MAX_RECORD_SECONDS, elapsedSec);
+            el.timerCurrent.textContent = `${clampedSec.toFixed(1).padStart(4, '0')}s`;
+            updateProgressIndicators(clampedSec / MAX_RECORD_SECONDS, '#ef4444');
+
+            if (elapsedSec >= MAX_RECORD_SECONDS) {
+              stopRecording();
+            }
+          }, 50);
+
+          // Hard safety timeout at 10.0s
+          state.autoStopTimeout = setTimeout(() => {
+            if (state.isRecording) {
+              stopRecording();
+            }
+          }, MAX_RECORD_SECONDS * 1000);
+
+        } catch (err) {
+          console.error('Recording error:', err);
+          cleanupMediaStream();
+          if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+            showMessage(
+              'Microphone Permission Denied',
+              'Please allow microphone access in your browser settings and try again.'
+            );
+          } else if (err.name === 'NotFoundError') {
+            showMessage(
+              'No Microphone Found',
+              'Could not detect a microphone on your device.'
+            );
+          } else {
+            showMessage(
+              'Recording Failed',
+              err.message || 'Unable to start audio capture on this device.'
+            );
+          }
+        }
+      }
+
+      function stopRecording() {
+        if (!state.isRecording) return;
+        state.isRecording = false;
+
+        clearInterval(state.recordTimerInterval);
+        clearTimeout(state.autoStopTimeout);
+        cancelAnimationFrame(state.animationFrameId);
+
+        if (state.mediaRecorder && state.mediaRecorder.state !== 'inactive') {
+          state.mediaRecorder.stop();
+        }
+
+        cleanupMediaStream();
+
+        // Reset record button visuals
+        el.micIcon.classList.remove('hidden');
+        el.stopSquareIcon.classList.add('hidden');
+        el.recordBtnLabel.textContent = 'Record';
+        el.recordBtn.classList.remove('recording-pulse');
+        setStatus('Processing...', 'idle');
+      }
+
+      function cleanupMediaStream() {
+        if (state.sourceNode) {
+          try { state.sourceNode.disconnect(); } catch (e) {}
+          state.sourceNode = null;
+        }
+        if (state.mediaStream) {
+          state.mediaStream.getTracks().forEach((track) => track.stop());
+          state.mediaStream = null;
+        }
+      }
+
+      // ==========================================
+      // 7. AUDIO DECODING & BUFFER REVERSAL
+      // ==========================================
+      async function handleRecordingComplete() {
+        try {
+          const mimeType = state.mediaRecorder?.mimeType || 'audio/webm';
+          const audioBlob = new Blob(state.recordedChunks, { type: mimeType });
+
+          if (audioBlob.size === 0) {
+            throw new Error('Recorded audio was empty. Please try again.');
+          }
+
+          const arrayBuffer = await audioBlob.arrayBuffer();
+          const audioCtx = await ensureAudioContext();
+
+          // Decode compressed audio blob into raw PCM AudioBuffer
+          const decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+          // Enforce strict 10.0s cap on decoded buffer just in case
+          const maxSamples = Math.floor(MAX_RECORD_SECONDS * decodedBuffer.sampleRate);
+          const finalLength = Math.min(decodedBuffer.length, maxSamples);
+
+          const trimmedForward = audioCtx.createBuffer(
+            decodedBuffer.numberOfChannels,
+            finalLength,
+            decodedBuffer.sampleRate
+          );
+
+          const reversed = audioCtx.createBuffer(
+            decodedBuffer.numberOfChannels,
+            finalLength,
+            decodedBuffer.sampleRate
+          );
+
+          // Clone forward data and create time-reversed Float32Array for every channel
+          for (let ch = 0; ch < decodedBuffer.numberOfChannels; ch++) {
+            const sourceData = decodedBuffer.getChannelData(ch);
+            const forwardData = trimmedForward.getChannelData(ch);
+            const reversedData = reversed.getChannelData(ch);
+
+            for (let i = 0; i < finalLength; i++) {
+              forwardData[i] = sourceData[i];
+              reversedData[i] = sourceData[finalLength - 1 - i];
+            }
+          }
+
+          state.forwardBuffer = trimmedForward;
+          state.reversedBuffer = reversed;
+          state.clipDuration = trimmedForward.duration;
+          state.waveformPeaks = computeWaveformPeaks(trimmedForward, 64);
+
+          // Update UI with ready state
+          const formattedDur = `${state.clipDuration.toFixed(1)}s`;
+          el.timerCurrent.textContent = '00.0s';
+          el.timerMax.textContent = formattedDur;
+          el.clipDurationBadge.textContent = `Clip: ${formattedDur}`;
+          el.modeLabel.textContent = 'Clip Ready';
+          el.modeLabel.className = 'text-xs font-bold uppercase tracking-wider text-emerald-400';
+
+          updateProgressIndicators(0, '#06b6d4');
+          drawStaticWaveform(0, false);
+          setStatus('Clip Ready', 'ready');
+          updateControlsState();
+
+        } catch (err) {
+          console.error('Audio decode error:', err);
+          showMessage(
+            'Audio Processing Error',
+            'Could not decode the recorded audio. Please try recording again.'
+          );
+          resetClip();
+        }
+      }
+
+      // ==========================================
+      // 8. FORWARD & BACKWARD PLAYBACK ENGINE
+      // ==========================================
+      async function playAudio(direction) {
+        if (state.isRecording) return;
+        const targetBuffer = direction === 'backward' ? state.reversedBuffer : state.forwardBuffer;
+        if (!targetBuffer) return;
+
+        // Stop any currently playing buffer cleanly
+        stopPlayback();
+
+        try {
+          const audioCtx = await ensureAudioContext();
+          const source = audioCtx.createBufferSource();
+          source.buffer = targetBuffer;
+          source.connect(audioCtx.destination);
+
+          state.activeBufferSource = source;
+          state.isPlaying = true;
+          state.playbackDirection = direction;
+          state.playStartTime = audioCtx.currentTime;
+
+          const isReversed = direction === 'backward';
+          const accentColor = isReversed ? '#ec4899' : '#06b6d4';
+
+          el.modeLabel.textContent = isReversed ? 'Playing Backward ◀' : 'Playing Forward ▶';
+          el.modeLabel.className = `text-xs font-bold uppercase tracking-wider ${isReversed ? 'text-pink-400' : 'text-cyan-400'}`;
+          setStatus(isReversed ? 'Backward' : 'Forward', direction);
+          updateControlsState();
+
+          source.onended = () => {
+            if (state.activeBufferSource === source) {
+              stopPlayback(true);
+            }
+          };
+
+          source.start(0);
+
+          // Smooth playback progress animation loop
+          function updatePlaybackVisuals() {
+            if (!state.isPlaying || !state.audioCtx) return;
+
+            const elapsed = state.audioCtx.currentTime - state.playStartTime;
+            const duration = targetBuffer.duration;
+            const ratio = Math.min(1, elapsed / duration);
+
+            el.timerCurrent.textContent = `${Math.min(duration, elapsed).toFixed(1).padStart(4, '0')}s`;
+            updateProgressIndicators(ratio, accentColor);
+            drawStaticWaveform(ratio, isReversed);
+
+            if (ratio < 1) {
+              state.animationFrameId = requestAnimationFrame(updatePlaybackVisuals);
+            }
+          }
+
+          state.animationFrameId = requestAnimationFrame(updatePlaybackVisuals);
+
+        } catch (err) {
+          console.error('Playback error:', err);
+          showMessage('Playback Error', 'Unable to play audio on this device.');
+          stopPlayback();
+        }
+      }
+
+      function stopPlayback(finishedNaturally = false) {
+        cancelAnimationFrame(state.animationFrameId);
+
+        if (state.activeBufferSource) {
+          try {
+            state.activeBufferSource.onended = null;
+            state.activeBufferSource.stop();
+            state.activeBufferSource.disconnect();
+          } catch (e) {}
+          state.activeBufferSource = null;
+        }
+
+        const wasReversed = state.playbackDirection === 'backward';
+        state.isPlaying = false;
+        state.playbackDirection = null;
+
+        if (state.forwardBuffer) {
+          el.timerCurrent.textContent = '00.0s';
+          el.modeLabel.textContent = 'Clip Ready';
+          el.modeLabel.className = 'text-xs font-bold uppercase tracking-wider text-emerald-400';
+          updateProgressIndicators(0, '#06b6d4');
+          drawStaticWaveform(0, wasReversed && finishedNaturally ? false : false);
+          setStatus('Clip Ready', 'ready');
+        }
+
+        updateControlsState();
+      }
+
+      function resetClip() {
+        stopPlayback();
+        state.forwardBuffer = null;
+        state.reversedBuffer = null;
+        state.recordedChunks = [];
+        state.waveformPeaks = [];
+        state.clipDuration = 0;
+
+        el.timerCurrent.textContent = '00.0s';
+        el.timerMax.textContent = '10.0s';
+        el.clipDurationBadge.textContent = 'No clip recorded';
+        el.modeLabel.textContent = 'Standby';
+        el.modeLabel.className = 'text-xs font-semibold uppercase tracking-wider text-zinc-400';
+        el.canvasPlaceholder.classList.remove('hidden');
+
+        updateProgressIndicators(0, '#ef4444');
+        canvasCtx.clearRect(0, 0, el.canvasWrapper.clientWidth, el.canvasWrapper.clientHeight);
+        setStatus('Ready', 'idle');
+        updateControlsState();
+      }
+
+      // ==========================================
+      // 9. CLIENT-SIDE 16-BIT PCM WAV ENCODER & SHARE
+      // ==========================================
+      function audioBufferToWavBlob(audioBuffer) {
+        const numChannels = audioBuffer.numberOfChannels;
+        const sampleRate = audioBuffer.sampleRate;
+        const format = 1; // PCM
+        const bitDepth = 16;
+
+        const samples = audioBuffer.length;
+        const blockAlign = (numChannels * bitDepth) / 8;
+        const byteRate = sampleRate * blockAlign;
+        const dataSize = samples * blockAlign;
+        const buffer = new ArrayBuffer(44 + dataSize);
+        const view = new DataView(buffer);
+
+        function writeString(offset, str) {
+          for (let i = 0; i < str.length; i++) {
+            view.setUint8(offset + i, str.charCodeAt(i));
+          }
+        }
+
+        // RIFF chunk descriptor
+        writeString(0, 'RIFF');
+        view.setUint32(4, 36 + dataSize, true);
+        writeString(8, 'WAVE');
+
+        // fmt sub-chunk
+        writeString(12, 'fmt ');
+        view.setUint32(16, 16, true); // Subchunk1Size (16 for PCM)
+        view.setUint16(20, format, true);
+        view.setUint16(22, numChannels, true);
+        view.setUint32(24, sampleRate, true);
+        view.setUint32(28, byteRate, true);
+        view.setUint16(32, blockAlign, true);
+        view.setUint16(34, bitDepth, true);
+
+        // data sub-chunk
+        writeString(36, 'data');
+        view.setUint32(40, dataSize, true);
+
+        // Interleave channels and convert Float32 [-1, 1] to Int16
+        const channels = [];
+        for (let ch = 0; ch < numChannels; ch++) {
+          channels.push(audioBuffer.getChannelData(ch));
+        }
+
+        let offset = 44;
+        for (let i = 0; i < samples; i++) {
+          for (let ch = 0; ch < numChannels; ch++) {
+            const sample = Math.max(-1, Math.min(1, channels[ch][i]));
+            const intSample = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+            view.setInt16(offset, intSample, true);
+            offset += 2;
+          }
+        }
+
+        return new Blob([buffer], { type: 'audio/wav' });
+      }
+
+      async function exportAudio(direction) {
+        const targetBuffer = direction === 'backward' ? state.reversedBuffer : state.forwardBuffer;
+        if (!targetBuffer) return;
+
+        try {
+          const wavBlob = audioBufferToWavBlob(targetBuffer);
+          const timestamp = new Date().toISOString().slice(11, 19).replace(/:/g, '-');
+          const filename = `echoflip-${direction}-${timestamp}.wav`;
+
+          // Use Web Share API on mobile devices if file sharing is supported
+          const file = new File([wavBlob], filename, { type: 'audio/wav' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: `ECHOFLIP (${direction})`,
+              text: 'Recorded with ECHOFLIP Voice Reverser'
+            });
+            return;
+          }
+
+          // Fallback to standard anchor download
+          const url = URL.createObjectURL(wavBlob);
+          const link = document.createElement('a');
+          link.style.display = 'none';
+          link.href = url;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+
+          setTimeout(() => {
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+          }, 1000);
+
+          showMessage('WAV Exported', `Saved ${filename} to your device.`, false);
+        } catch (err) {
+          if (err.name !== 'AbortError') {
+            console.error('Export error:', err);
+            showMessage('Export Failed', 'Could not export the WAV file on this browser.');
+          }
+        }
+      }
+
+      // ==========================================
+      // 10. EVENT LISTENERS & INITIALIZATION
+      // ==========================================
+      el.recordBtn.addEventListener('click', () => {
+        if (state.isRecording) {
+          stopRecording();
+        } else {
+          startRecording();
+        }
+      });
+
+      el.playForwardBtn.addEventListener('click', () => playAudio('forward'));
+      el.playBackwardBtn.addEventListener('click', () => playAudio('backward'));
+      el.stopPlaybackBtn.addEventListener('click', () => stopPlayback());
+      el.resetBtn.addEventListener('click', resetClip);
+
+      el.exportForwardBtn.addEventListener('click', () => exportAudio('forward'));
+      el.exportReversedBtn.addEventListener('click', () => exportAudio('backward'));
+
+      el.dismissBannerBtn.addEventListener('click', hideMessage);
+
+      // Handle window & orientation resize cleanly
+      window.addEventListener('resize', resizeCanvas);
+
+      // Initialize layout on load
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        updateControlsState();
+      });
+    })();
+  </script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(console.warn));
+    }
+  </script>
+</body>
+</html>
